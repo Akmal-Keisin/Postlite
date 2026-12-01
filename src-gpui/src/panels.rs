@@ -1160,7 +1160,7 @@ fn keycap(text: &'static str, palette: &Palette) -> Div {
         .child(text)
 }
 
-fn dot_grid(palette: &Palette) -> impl IntoElement {
+pub(super) fn dot_grid(palette: &Palette) -> impl IntoElement {
     let color = translucent(palette.dim, 0.14);
     canvas(
         |_, _, _| (),

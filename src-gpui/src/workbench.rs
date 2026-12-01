@@ -1296,18 +1296,26 @@ impl Workbench {
                 item.child(method_chip(method(tab), p, 48.))
             };
             tabs = tabs.child(
-                item.child(div().flex_1().truncate().child(title.to_owned()))
-                    .child(
-                        icon_button(("close-tab", index), "x", p.faint, p.hover, 20.).on_click(
-                            cx.listener(move |this, _: &ClickEvent, window, cx| {
-                                cx.stop_propagation();
-                                this.close_tab(index, window, cx);
-                            }),
-                        ),
-                    )
-                    .on_click(
-                        cx.listener(move |this, _, window, cx| this.select_tab(index, window, cx)),
+                item.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_color(if selected { p.text } else { p.dim })
+                        .when(selected, |label| label.font_weight(FontWeight::SEMIBOLD))
+                        .child(title.to_owned()),
+                )
+                .child(
+                    icon_button(("close-tab", index), "x", p.faint, p.hover, 20.).on_click(
+                        cx.listener(move |this, _: &ClickEvent, window, cx| {
+                            cx.stop_propagation();
+                            this.close_tab(index, window, cx);
+                        }),
                     ),
+                )
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.select_tab(index, window, cx)),
+                ),
             );
         }
         tabs.child(
@@ -1614,42 +1622,84 @@ impl Workbench {
 
     fn empty_workspace(&self, cx: &mut Context<Self>) -> Div {
         let p = &self.palette;
-        div()
-            .flex_1()
+        let card = div()
             .flex()
             .flex_col()
-            .items_center()
-            .justify_center()
+            .items_start()
             .gap(px(10.))
-            .bg(p.bg)
-            .child(icon("file-plus", p.accent, 30.))
+            .p(px(24.))
+            .max_w_full()
+            .rounded(px(p.appearance.radius))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.panel)
+            .child(icon("file-plus", p.accent, 24.))
             .child(
                 div()
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(19.))
-                    .child("No request open"),
+                    .font_family(p.appearance.heading_font.family())
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(22.))
+                    .child("Open a request"),
             )
             .child(
                 div()
                     .text_color(p.dim)
-                    .child("Open a request from Collections or start a new one."),
+                    .child("Choose a saved request from Collections or start here."),
             )
             .child(
-                Button::new("empty-new-request")
-                    .primary()
-                    .label("New request")
-                    .on_click(cx.listener(|this, _, window, cx| this.new_request(window, cx))),
-            )
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .gap(px(8.))
+                    .mt(px(6.))
+                    .child(
+                        Button::new("empty-new-request")
+                            .primary()
+                            .label("New request")
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.new_request(window, cx)),
+                            ),
+                    )
+                    .child(
+                        Button::new("empty-import")
+                            .outline()
+                            .label("Import collection")
+                            .on_click(cx.listener(|this, _, _, cx| this.import_postman(cx))),
+                    ),
+            );
+        div()
+            .relative()
+            .flex_1()
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(16.))
+            .bg(p.bg)
+            .child(panels::dot_grid(p))
+            .child(card)
     }
 
     fn status(&self, cx: &mut Context<Self>) -> Div {
         let p = &self.palette;
         let workspace = self.workspace();
-        let sizes = count(self.doc.workspaces.len(), "workspace")
-            + "   "
-            + &count(workspace.collections.len(), "collection")
-            + "   "
-            + &count(workspace.tabs.len(), "open tab");
+        let dirty = self.revision != self.saved_revision;
+        let (status, indicator) = if let Some(error) = &self.error {
+            (error.as_str(), p.error)
+        } else if self.writing {
+            ("Saving…", p.info)
+        } else if self.storage.is_none() {
+            ("Workspace opened read-only", p.warn)
+        } else if dirty {
+            ("Unsaved changes", p.warn)
+        } else {
+            ("Ready", p.ok)
+        };
+        let sizes = format!(
+            "{}  ·  {}  ·  {}",
+            count(self.doc.workspaces.len(), "workspace"),
+            count(workspace.collections.len(), "collection"),
+            count(workspace.tabs.len(), "open tab")
+        );
         div()
             .h(px(p.appearance.status))
             .flex_none()
@@ -1662,28 +1712,8 @@ impl Workbench {
             .border_color(p.line)
             .text_size(px(11.))
             .text_color(p.faint)
-            .child(
-                div()
-                    .size(px(6.))
-                    .rounded_full()
-                    .bg(if self.error.is_some() { p.error } else { p.ok }),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .child(self.error.clone().unwrap_or_else(|| {
-                        if self.writing {
-                            "Saving…"
-                        } else if self.storage.is_none() {
-                            "Workspace opened read-only"
-                        } else if self.revision != self.saved_revision {
-                            "Unsaved"
-                        } else {
-                            "Workspace loaded"
-                        }
-                        .to_owned()
-                    })),
-            )
+            .child(div().size(px(6.)).rounded_full().bg(indicator))
+            .child(div().min_w_0().truncate().child(status.to_owned()))
             .child(
                 Button::new("save-profile")
                     .outline()
