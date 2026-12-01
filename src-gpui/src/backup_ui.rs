@@ -154,6 +154,20 @@ impl Workbench {
                     })
                     .collect();
                 self.forget_oauth(owners, cx);
+                // Cookie jars are keyed by workspace id, and the restored document can reuse an id
+                // from the one we are dropping. Purge before installing it so a pre-restore cookie
+                // can never be sent for a workspace that only exists in the new document.
+                let stale: Vec<String> = self
+                    .doc
+                    .workspaces
+                    .iter()
+                    .map(|workspace| workspace.id.clone())
+                    .collect();
+                for workspace in stale {
+                    if let Err(error) = self.session.cookies.purge(&workspace) {
+                        self.error = Some(error);
+                    }
+                }
                 self.doc = document;
                 self.sync_cookie_preference(cx);
                 self.document_generation = uuid::Uuid::new_v4();
@@ -162,6 +176,9 @@ impl Workbench {
                 self.expanded.clear();
                 self.palette = super::settings_ui::theme(&self.doc.settings, window, cx);
                 self.mask_secrets = self.doc.settings["privacy"]["maskSensitiveHeaders"] != false;
+                self.side_by_side = self.doc.settings["gpuiLayout"]["sideBySide"]
+                    .as_bool()
+                    .unwrap_or(false);
                 self.present_active(window, cx);
             })
         } else {

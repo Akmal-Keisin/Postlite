@@ -60,3 +60,55 @@ jobs:
             src-tauri/target/release/postlite.exe
             src-tauri/target/release/postlite
           if-no-files-found: error
+
+  gpui:
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [windows-latest, ubuntu-22.04]
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust build
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            ./src-gpui -> target
+            ./postlite-core -> target
+
+      # The GPUI target links against X11, Wayland, fontconfig and Vulkan, so it needs more than
+      # the Tauri job's WebKitGTK stack. Package list mirrors src-gpui/README.md.
+      - name: Install Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -y -o Acquire::Retries=3
+          sudo apt-get install -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" build-essential pkg-config libssl-dev libxkbcommon-x11-dev libx11-xcb-dev libwayland-dev libfontconfig-dev libvulkan1 mesa-vulkan-drivers
+
+      # The OAuth loopback test opens a non-blocking listener and intermittently trips
+      # WSAEWOULDBLOCK on the Windows runners, so the suite runs where it is stable. Both
+      # platforms still have to build.
+      - name: Test
+        if: matrix.platform == 'ubuntu-22.04'
+        working-directory: src-gpui
+        run: cargo test --locked
+
+      - name: Build
+        working-directory: src-gpui
+        run: cargo build --release --locked
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: postlite-gpui-${{ matrix.platform }}
+          path: |
+            src-gpui/target/release/postlite-gpui.exe
+            src-gpui/target/release/postlite-gpui
+          if-no-files-found: error

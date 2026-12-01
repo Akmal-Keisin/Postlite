@@ -94,15 +94,17 @@ impl Workbench {
         let username = text_input("Username", "", false, window, cx);
         let password = text_input("Password", "", true, window, cx);
         let original = cx.new(|_| None::<ProxyCredentials>);
+        let ready = cx.new(|_| false);
         let notice = cx.new(|_| None::<String>);
         let secret_store = self.session.secrets.clone();
         let load = cx
             .background_executor()
             .spawn(async move { secret_store.proxy_credentials() });
-        let (user, pass, baseline, load_notice) = (
+        let (user, pass, baseline, loaded, load_notice) = (
             username.clone(),
             password.clone(),
             original.clone(),
+            ready.clone(),
             notice.clone(),
         );
         cx.spawn_in(window, async move |this, cx| {
@@ -123,6 +125,9 @@ impl Workbench {
                     }
                     Err(error) => load_notice.update(cx, |value, _| *value = Some(error)),
                 }
+                // Saving is gated on this: until the stored credentials are known, an empty form
+                // says nothing about whether the user wants to keep or clear them.
+                loaded.update(cx, |value, _| *value = true);
                 window.refresh();
             });
         })
@@ -134,6 +139,7 @@ impl Workbench {
                 (url.clone(), bypass.clone(), username.clone(), password.clone());
             let view = view.clone();
             let original = original.clone();
+            let ready = ready.clone();
             let notice = notice.clone();
             let mut form = div().flex().flex_col().gap(px(9.))
                 .child(Input::new(&url))
@@ -156,6 +162,16 @@ impl Workbench {
                         return false;
                     }
                     let bypass = bypass.read(cx).value().trim().to_owned();
+                    if !ready.read(cx) {
+                        notice.update(cx, |message, _| {
+                            *message = Some(
+                                "Still loading the saved proxy credentials. Try again in a moment."
+                                    .into(),
+                            )
+                        });
+                        window.refresh();
+                        return false;
+                    }
                     let credentials = ProxyCredentials {
                         username: username.read(cx).value().to_string(),
                         password: password.read(cx).value().to_string(),

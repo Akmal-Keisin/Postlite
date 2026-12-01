@@ -54,8 +54,18 @@ pub fn merge(document: &mut Document, mut payload: Value) -> Result<usize, Strin
         }
         let mut ids = HashMap::new();
         remap_nodes(&mut imported.collections, &mut taken, &mut ids);
+        // Environments are addressable ids too. Remapping them before the tabs and bindings keeps a
+        // merged workspace pointing at its own environment instead of a same-named one that already
+        // exists in the document.
+        remap_environments(&mut imported.environments, &mut taken, &mut ids);
+        remap_environment_refs(&mut imported.collections, &ids);
         for tab in &mut imported.tabs {
-            if tab["kind"] != "environment" {
+            if tab["kind"] == "environment" {
+                let environment = tab["envId"].as_str().map(str::to_owned);
+                if let Some(remapped) = environment.and_then(|id| ids.get(&id)) {
+                    tab["envId"] = json!(remapped);
+                }
+            } else {
                 let id = tab["id"].as_str().unwrap_or_default().to_owned();
                 let remapped = ids.entry(id).or_insert_with(|| unique(&mut taken));
                 tab["id"] = json!(remapped);
@@ -91,6 +101,35 @@ fn remap_nodes(
         node["id"] = json!(id);
         if let Some(children) = node["items"].as_array_mut() {
             remap_nodes(children, taken, ids);
+        }
+    }
+}
+
+fn remap_environments(
+    environments: &mut [Value],
+    taken: &mut HashSet<String>,
+    ids: &mut HashMap<String, String>,
+) {
+    for environment in environments {
+        let original = environment["id"].as_str().unwrap_or_default().to_owned();
+        let id = unique(taken);
+        if !original.is_empty() {
+            ids.insert(original, id.clone());
+        }
+        environment["id"] = json!(id);
+    }
+}
+
+/// Point every `environmentId` binding at the remapped environment. Bindings to an environment the
+/// backup never carried are left alone so the workspace still reads as unbound.
+fn remap_environment_refs(items: &mut [Value], ids: &HashMap<String, String>) {
+    for item in items {
+        let bound = item["environmentId"].as_str().map(str::to_owned);
+        if let Some(remapped) = bound.as_deref().and_then(|bound| ids.get(bound)) {
+            item["environmentId"] = json!(remapped);
+        }
+        if let Some(children) = item["items"].as_array_mut() {
+            remap_environment_refs(children, ids);
         }
     }
 }
@@ -148,6 +187,33 @@ mod tests {
         assert_eq!(
             imported.tabs[0]["id"],
             imported.collections[0]["items"][0]["id"]
+        );
+    }
+
+    #[test]
+    fn merge_remaps_environments_so_bindings_never_cross_workspaces() {
+        let mut current = Document::default();
+        current.workspaces[0].environments = vec![json!({"id":"prod","variables":[]})];
+        current.workspaces[0].collections =
+            vec![json!({"id":"current","environmentId":"prod","items":[]})];
+        let payload = json!({"workspaces":[{
+            "id":"imported",
+            "environments":[{"id":"prod","variables":[]}],
+            "collections":[{"id":"c","environmentId":"prod","items":[{"id":"r","kind":"request"}]}],
+            "tabs":[{"kind":"environment","envId":"prod"}]
+        }]});
+        assert_eq!(merge(&mut current, payload), Ok(1));
+
+        let imported = &current.workspaces[1];
+        let environment = imported.environments[0]["id"].as_str().unwrap();
+        assert_ne!(environment, "prod");
+        assert_eq!(imported.collections[0]["environmentId"], environment);
+        assert_eq!(imported.tabs[0]["envId"], environment);
+        // The workspace that was already open keeps its own environment untouched.
+        assert_eq!(current.workspaces[0].environments[0]["id"], "prod");
+        assert_eq!(
+            current.workspaces[0].collections[0]["environmentId"],
+            "prod"
         );
     }
 }
