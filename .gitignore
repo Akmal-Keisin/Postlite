@@ -1,6 +1,8 @@
 # Rust / Tauri build artifacts
 src-tauri/target/
 src-tauri/gen/schemas/
+src-gpui/target/
+postlite-core/target/
 
 # Node (verification harnesses run with plain node, no deps installed)
 node_modules/
@@ -19,3 +21,5 @@ docs/
 
 # Brainstorm mockups for design discussions (local review artifacts too).
 .superpowers/
+
+graphify-out/
