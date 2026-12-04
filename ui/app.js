@@ -2050,8 +2050,8 @@ function renderWorkspaceBar() {
       .map((ws) => {
         const active = ws.id === state.activeWorkspaceId;
         return `
-        <div class="ws-item" data-id="${ws.id}">
-          <button class="ws-row ${active ? "is-active" : ""}" type="button" data-id="${ws.id}" ${active ? 'aria-current="true"' : ""} title="${esc(ws.name)}">
+        <div class="ws-item" data-id="${esc(ws.id)}">
+          <button class="ws-row ${active ? "is-active" : ""}" type="button" data-id="${esc(ws.id)}" ${active ? 'aria-current="true"' : ""} title="${esc(ws.name)}">
             <svg class="ic" aria-hidden="true"><use href="#i-grid" /></svg>
             <span class="ws-row-name">${esc(ws.name)}</span>
             <svg class="ic ws-check" aria-hidden="true"><use href="#i-check" /></svg>
@@ -2095,8 +2095,8 @@ function renderEnvBar() {
 }
 
 const envRowMarkup = (env, bound) => `
-  <div class="ws-item" data-id="${env.id}">
-    <button class="ws-row ${bound ? "is-active" : ""}" type="button" data-id="${env.id}" ${bound ? 'aria-current="true"' : ""} title="${esc(env.name)}">
+  <div class="ws-item" data-id="${esc(env.id)}">
+    <button class="ws-row ${bound ? "is-active" : ""}" type="button" data-id="${esc(env.id)}" ${bound ? 'aria-current="true"' : ""} title="${esc(env.name)}">
       <svg class="ic" aria-hidden="true"><use href="#i-globe" /></svg>
       <span class="ws-row-name">${esc(env.name)}</span>
       <svg class="ic ws-check" aria-hidden="true"><use href="#i-check" /></svg>
@@ -2183,7 +2183,7 @@ function renderHistory() {
     .map(
       (entry) => `
     <div class="history-item">
-      <button class="history-row" type="button" data-id="${entry.id}" title="${esc(entry.url)}">
+      <button class="history-row" type="button" data-id="${esc(entry.id)}" title="${esc(entry.url)}">
         <span class="history-method">${esc(entry.method)}</span>
         <span class="history-main">
           <span class="history-name">${esc(entry.name || entry.url)}</span>
@@ -2285,16 +2285,16 @@ function envPreview(env) {
 
 function refreshEnvRow(env) {
   if (state.selected?.kind !== "environment") return;
-  const meta = $(`#environments .node[data-id="${env.id}"] > .env-meta`);
+  const meta = $(`#environments .node[data-id="${CSS.escape(String(env.id))}"] > .env-meta`);
   if (meta) meta.textContent = envPreview(env);
 }
 
 function envMarkup(env) {
   const selected = state.selected?.kind === "environment" && state.selected.id === env.id;
   return `
-    <div class="node group env ${selected ? "is-active" : ""}" data-id="${env.id}" data-kind="environment" style="padding-left:4px">
+    <div class="node group env ${selected ? "is-active" : ""}" data-id="${esc(env.id)}" data-kind="environment" style="padding-left:4px">
       <div class="node-head">
-        <button class="node-open" type="button" data-id="${env.id}" ${selected ? 'aria-current="true"' : ""} aria-label="${esc(env.name)}">
+        <button class="node-open" type="button" data-id="${esc(env.id)}" ${selected ? 'aria-current="true"' : ""} aria-label="${esc(env.name)}">
           <svg class="ic folder-ic" aria-hidden="true"><use href="#i-globe" /></svg>
           <span class="node-name">${esc(env.name)}</span>
         </button>
@@ -2352,7 +2352,7 @@ function nodeMarkup(node, depth, cid, kind = node.kind, override = null) {
   if (kind === "request") {
     return `
       <div class="node request ${active && active.id === node.id ? "is-active" : ""}"
-           data-id="${node.id}" data-cid="${cid}" data-kind="request" draggable="true" tabindex="0" style="padding-left:${4 + depth * 10}px">
+           data-id="${esc(node.id)}" data-cid="${esc(cid)}" data-kind="request" draggable="true" tabindex="0" style="padding-left:${4 + depth * 10}px">
         <span class="drag-grip" title="Drag to reorder (or Alt+Up/Down)" aria-hidden="true">${icon("grip")}</span>
         <span class="method ${esc(node.method)}">${esc(node.method)}</span>
         <span class="node-name">${esc(node.name)}</span>
@@ -2360,8 +2360,8 @@ function nodeMarkup(node, depth, cid, kind = node.kind, override = null) {
       </div>`;
   }
   return `
-    <div class="node group ${collapsed ? "collapsed" : ""} ${selected ? "is-active" : ""} ${node.favorite ? "is-favorite" : ""}" data-id="${node.id}"
-         data-cid="${cid}" data-kind="${kind}" style="--d:${depth};padding-left:${4 + depth * 10}px">
+    <div class="node group ${collapsed ? "collapsed" : ""} ${selected ? "is-active" : ""} ${node.favorite ? "is-favorite" : ""}" data-id="${esc(node.id)}"
+         data-cid="${esc(cid)}" data-kind="${esc(kind)}" style="--d:${depth};padding-left:${4 + depth * 10}px">
       <div class="node-head" draggable="true">
         <span class="drag-grip" title="Drag to reorder (or Alt+Up/Down)" aria-hidden="true">${icon("grip")}</span>
         <button type="button" class="caret" aria-expanded="${!collapsed}" aria-label="${collapsed ? "Expand" : "Collapse"} ${esc(node.name)}">${icon("caret")}</button>
@@ -2389,8 +2389,8 @@ function renderTabbar() {
       if (tab.kind === "environment") {
         const env = locateEnvironment(tab.envId);
         return `
-      <div class="tab-wrap ${active ? "is-active" : ""}" data-id="${tab.id}" title="${esc(env?.name ?? "Environment")}">
-        <button class="tab-item" type="button" data-id="${tab.id}" ${active ? 'aria-current="true"' : ""}>
+      <div class="tab-wrap ${active ? "is-active" : ""}" data-id="${esc(tab.id)}" title="${esc(env?.name ?? "Environment")}">
+        <button class="tab-item" type="button" data-id="${esc(tab.id)}" ${active ? 'aria-current="true"' : ""}>
           <svg class="ic folder-ic" aria-hidden="true"><use href="#i-globe" /></svg>
           <span class="tab-name">${esc(env?.name ?? "Environment")}</span>
         </button>
@@ -2398,8 +2398,8 @@ function renderTabbar() {
       </div>`;
       }
       return `
-      <div class="tab-wrap ${active ? "is-active" : ""}" data-id="${tab.id}" title="${esc(tab.req.name)}">
-        <button class="tab-item" type="button" data-id="${tab.id}" ${active ? 'aria-current="true"' : ""}>
+      <div class="tab-wrap ${active ? "is-active" : ""}" data-id="${esc(tab.id)}" title="${esc(tab.req.name)}">
+        <button class="tab-item" type="button" data-id="${esc(tab.id)}" ${active ? 'aria-current="true"' : ""}>
           <span class="method ${esc(tab.req.method)}">${esc(tab.req.method)}</span>
           <span class="tab-name">${esc(tab.req.name)}</span>
           ${tabDirty(tab) ? `<span class="tab-dirty" title="Unsaved changes" aria-hidden="true"></span><span class="sr-only">Unsaved changes</span>` : ""}
@@ -3800,7 +3800,7 @@ function openSaveDialog() {
   }
   $("#save-name").value = req.name;
   const options = containerOptions();
-  $("#save-collection").innerHTML = options.map((o) => `<option value="${o.id}">${esc(o.label)}</option>`).join("");
+  $("#save-collection").innerHTML = options.map((o) => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("");
   $("#save-collection").value = homeOf(req.id) ?? options[0].id;
   saveDialog.returnValue = "cancel";
   saveDialog.showModal();
@@ -4027,7 +4027,7 @@ function siblingRows(node) {
 const rowHead = (node) => (node.dataset.kind === "request" ? node : node.querySelector(":scope > .node-head"));
 
 function treeDropTarget(y) {
-  const source = draggedNodeId ? collectionsHost.querySelector(`.node[data-id="${draggedNodeId}"]`) : null;
+  const source = draggedNodeId ? collectionsHost.querySelector(`.node[data-id="${CSS.escape(String(draggedNodeId))}"]`) : null;
   if (!source) return null;
   const rows = siblingRows(source);
   if (!rows.length) return null;
@@ -4138,7 +4138,7 @@ collectionsHost.addEventListener("keydown", (event) => {
     // Favorites stay above the rest, so a collection stops at its group's edge.
     if ("favorite" in items[from]) while (items[to] && !!items[to].favorite !== !!items[from].favorite) to += step;
     if (moveItem(id, to)) {
-      const row = $(`.node[data-id="${id}"]`, collectionsHost);
+      const row = $(`.node[data-id="${CSS.escape(String(id))}"]`, collectionsHost);
       (row?.dataset.kind === "request" ? row : row?.querySelector(".caret"))?.focus();
     }
     return;
@@ -5044,7 +5044,7 @@ function renderCollMenu() {
     menu.innerHTML = `
       <button class="ctx-item" data-menu="back" role="menuitem">Back</button>
       ${others.length
-        ? others.map((ws) => `<button class="ctx-item" data-menu="move-to" data-ws="${ws.id}" role="menuitem">${esc(ws.name)}</button>`).join("")
+        ? others.map((ws) => `<button class="ctx-item" data-menu="move-to" data-ws="${esc(ws.id)}" role="menuitem">${esc(ws.name)}</button>`).join("")
         : `<button class="ctx-item" role="menuitem" disabled>No other workspace</button>`}`;
   } else {
     menu.innerHTML = `

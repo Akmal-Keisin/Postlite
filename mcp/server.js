@@ -107,7 +107,7 @@ server.registerTool("send_request", {
   inputSchema: {
     requestId: z.string().describe("Request id from list_collections"),
     workspaceId: z.string().optional(),
-    variables: z.record(z.string()).optional().describe("Variable overrides, applied with the highest precedence"),
+    variables: z.record(z.string(), z.string()).optional().describe("Variable overrides, applied with the highest precedence"),
   },
 }, guarded(async ({ requestId, workspaceId, variables }) => {
   const doc = loadDocument(workspaceFile);
@@ -131,7 +131,7 @@ server.registerTool("send_http_request", {
   inputSchema: {
     method: z.string().describe("HTTP method, e.g. GET, POST"),
     url: z.string().describe("Absolute http/https URL"),
-    headers: z.record(z.string()).optional().describe("Header name/value pairs"),
+    headers: z.record(z.string(), z.string()).optional().describe("Header name/value pairs"),
     body: z.string().optional().describe("Raw request body"),
   },
 }, guarded(async ({ method, url, headers, body }) => {

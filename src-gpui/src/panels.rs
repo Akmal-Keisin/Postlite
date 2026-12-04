@@ -279,11 +279,21 @@ impl Workbench {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .size(px(26.))
+                        .h(px(26.))
+                        .min_w(px(26.))
+                        .px(px(4.))
                         .rounded(px(6.))
                         .cursor_pointer()
                         .hover(|style| style.bg(palette.hover))
-                        .child(icon("copy", palette.dim, 14.))
+                        .child(if self.response_copy_timer.is_some() {
+                            div()
+                                .text_size(px(11.))
+                                .text_color(palette.ok)
+                                .child("Copied")
+                                .into_any_element()
+                        } else {
+                            icon("copy", palette.dim, 14.).into_any_element()
+                        })
                         .on_click(cx.listener(|this, _, _, cx| {
                             let Some(Ok(response)) = this.active_response() else {
                                 return;
@@ -301,6 +311,17 @@ impl Workbench {
                             };
                             if !text.is_empty() {
                                 cx.write_to_clipboard(ClipboardItem::new_string(text));
+                                let timer = cx
+                                    .background_executor()
+                                    .timer(std::time::Duration::from_secs(2));
+                                this.response_copy_timer = Some(cx.spawn(async move |view, cx| {
+                                    timer.await;
+                                    let _ = view.update(cx, |this, cx| {
+                                        this.response_copy_timer = None;
+                                        cx.notify();
+                                    });
+                                }));
+                                cx.notify();
                             }
                         })),
                 )

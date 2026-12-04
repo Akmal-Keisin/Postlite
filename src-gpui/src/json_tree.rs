@@ -5,11 +5,12 @@ use super::Workbench;
 use crate::appearance::{Palette, icon, mono};
 use gpui::{
     Context, Div, FontWeight, InteractiveElement, IntoElement, ListHorizontalSizingBehavior,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, div, px, uniform_list,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Window, div, px, uniform_list,
 };
 use gpui_component::{
     Sizable,
     button::{Button, ButtonVariants},
+    text::TextView,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -318,9 +319,11 @@ impl Workbench {
         let list = uniform_list(
             "json-tree",
             count,
-            cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+            cx.processor(move |this, range: std::ops::Range<usize>, window, cx| {
                 range
-                    .map(|index| json_line(&lines[index], index, gutter, &palette, this, cx))
+                    .map(|index| {
+                        json_line(&lines[index], index, gutter, &palette, this, window, cx)
+                    })
                     .collect::<Vec<_>>()
             }),
         )
@@ -401,12 +404,28 @@ fn json_tool(glyph: &'static str, label: &'static str, p: &Palette) -> Div {
         .child(label)
 }
 
+// Escape response text before handing it to the selectable HTML text renderer.
+fn selectable_token(
+    kind: &'static str,
+    index: usize,
+    text: &str,
+    window: &mut Window,
+    cx: &mut Context<Workbench>,
+) -> TextView {
+    let escaped = text
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    TextView::html((kind, index), escaped, window, cx).selectable(true)
+}
+
 fn json_line(
     line: &Line,
     index: usize,
     gutter: f32,
     p: &Palette,
     _: &mut Workbench,
+    window: &mut Window,
     cx: &mut Context<Workbench>,
 ) -> gpui::AnyElement {
     let punct = |text: &'static str| div().text_color(p.faint).child(text);
@@ -450,30 +469,55 @@ fn json_line(
         Body::Open { path, open, .. } => Some((path.clone(), *open)),
         _ => None,
     };
-    row = row.child(
-        div().w(px(14.)).flex_none().flex().items_center().children(
-            toggle
-                .as_ref()
-                .map(|(_, open)| icon(if *open { "chevron-down" } else { "caret" }, p.faint, 11.)),
-        ),
-    );
+    row = row.child(div().w(px(14.)).flex_none().flex().items_center().children(
+        toggle.as_ref().map(|(path, open)| {
+            let path = path.clone();
+            div()
+                .id(("json-toggle", index))
+                .cursor_pointer()
+                .child(icon(
+                    if *open { "chevron-down" } else { "caret" },
+                    p.faint,
+                    11.,
+                ))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Some(tree) = &mut this.json {
+                        tree.toggle(&path);
+                    }
+                    cx.notify();
+                }))
+        }),
+    ));
     if let Some(key) = &line.key {
         row = row
-            .child(div().text_color(p.key).child(key.clone()))
+            .child(
+                div()
+                    .text_color(p.key)
+                    .child(selectable_token("key", index, key, window, cx)),
+            )
             .child(punct(": "));
     }
     let comma = if line.comma { "," } else { "" };
     row = match &line.body {
         Body::Scalar(token) => {
             let value = match token {
-                Token::Str(text) => div().text_color(p.string).child(text.clone()),
-                Token::Num(text) => div().text_color(p.warn).child(text.clone()),
-                Token::Bool(flag) => {
-                    div()
-                        .text_color(p.violet)
-                        .child(if *flag { "true" } else { "false" })
-                }
-                Token::Null => div().text_color(p.faint).italic().child("null"),
+                Token::Str(text) => div()
+                    .text_color(p.string)
+                    .child(selectable_token("value", index, text, window, cx)),
+                Token::Num(text) => div()
+                    .text_color(p.warn)
+                    .child(selectable_token("value", index, text, window, cx)),
+                Token::Bool(flag) => div().text_color(p.violet).child(selectable_token(
+                    "value",
+                    index,
+                    if *flag { "true" } else { "false" },
+                    window,
+                    cx,
+                )),
+                Token::Null => div()
+                    .text_color(p.faint)
+                    .italic()
+                    .child(selectable_token("value", index, "null", window, cx)),
             };
             row.child(value)
                 .child(punct(if line.comma { "," } else { "" }))
@@ -519,20 +563,7 @@ fn json_line(
             }
         }
     };
-    match toggle {
-        Some((path, _)) => row
-            .cursor_pointer()
-            .rounded(px(4.))
-            .hover(|style| style.bg(p.hover))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(tree) = &mut this.json {
-                    tree.toggle(&path);
-                }
-                cx.notify();
-            }))
-            .into_any_element(),
-        None => row.into_any_element(),
-    }
+    row.into_any_element()
 }
 
 #[cfg(test)]

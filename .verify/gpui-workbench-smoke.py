@@ -121,6 +121,22 @@ with http.server.ThreadingHTTPServer(("127.0.0.1",0),Echo) as server:
             time.sleep(.15)
             copied=clipboard()
             assert copied == '{"gpui": "native saved request"}',copied
+            capture(wid, "copied.png")
+            # Pretty JSON keys and scalar values support selecting text independently.
+            for start, end, expected_text in [(388, 435, '"gpui"'),
+                                               (447, 655, '"native saved request"')]:
+                xdo("mousemove", "--window", wid, start, height-166, "mousedown", 1)
+                time.sleep(.1)
+                xdo("mousemove", "--window", wid, end, height-166)
+                time.sleep(.1)
+                xdo("mouseup", 1)
+                xdo("key", "ctrl+c")
+                time.sleep(.1)
+                copied = clipboard()
+                assert copied == expected_text, (expected_text, copied)
+            time.sleep(2)
+            capture(wid, "copy-reset.png")
+            print("PASS Pretty JSON key/value selection and clipboard copy", flush=True)
             if args.sessions:
                 xdo("mousemove","--window",wid,width-96,175,"click",1)
                 time.sleep(.5)

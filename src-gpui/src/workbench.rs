@@ -94,6 +94,7 @@ pub(super) struct Workbench {
     search: Entity<InputState>,
     filter: String,
     body: Option<Entity<InputState>>,
+    response_copy_timer: Option<Task<()>>,
     json: Option<json_tree::JsonTree>,
     tree_menu: Option<tree_menu::TreeMenu>,
     json_scroll: gpui::UniformListScrollHandle,
@@ -201,6 +202,7 @@ impl Workbench {
             search,
             filter: String::new(),
             body: None,
+            response_copy_timer: None,
             json: None,
             tree_menu: None,
             json_scroll: gpui::UniformListScrollHandle::new(),
@@ -387,6 +389,7 @@ impl Workbench {
     }
 
     fn refresh_body(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.response_copy_timer = None;
         self.html_preview = (self.res_section == 2)
             .then(|| self.response_preview())
             .flatten();

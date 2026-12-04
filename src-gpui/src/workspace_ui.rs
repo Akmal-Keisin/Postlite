@@ -1,12 +1,17 @@
 use super::{Rail, Workbench, name, val};
+use crate::appearance::{icon, mono};
 use gpui::{
-    AppContext, Context, InteractiveElement, ParentElement, PathPromptOptions,
+    AppContext, Context, InteractiveElement, IntoElement, ParentElement, PathPromptOptions,
     StatefulInteractiveElement, Styled, Window, div, px,
 };
 use gpui_component::{
-    Sizable, WindowExt,
+    Sizable, StyledExt, WindowExt,
     button::{Button, ButtonVariants},
+    checkbox::Checkbox,
+    dialog::DialogButtonProps,
+    h_flex,
     input::{Input, InputState},
+    v_flex,
 };
 use serde_json::{Value, json};
 use std::path::Path;
@@ -246,7 +251,7 @@ impl Workbench {
 
     pub(super) fn variable_dialog(&self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let weak = cx.entity().downgrade();
-        window.open_dialog(cx, move |dialog, _, cx| {
+        window.open_dialog(cx, move |dialog, window, cx| {
             let Some(view) = weak.upgrade() else {
                 return dialog;
             };
@@ -255,36 +260,55 @@ impl Workbench {
                 return dialog;
             };
             let p = &state.palette;
+            let (scope, glyph) = if resource["kind"] == "folder" {
+                ("Folder", "folder")
+            } else {
+                ("Collection", "stack")
+            };
+            let rows = resource["variables"]
+                .as_array()
+                .filter(|rows| !rows.is_empty());
+            let option_width = px(60.);
+            let delete_width = px(28.);
             let mut table = div()
-                .id("scope-variables")
-                .max_h(px(380.))
-                .overflow_y_scroll()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .flex()
-                        .px_2()
-                        .py_1()
-                        .child(div().flex_1().child("Key"))
-                        .child(div().flex_1().child("Value"))
-                        .child(div().w(px(152.)).child("Options")),
+                .border_1()
+                .border_color(p.line)
+                .rounded(px(8.))
+                .overflow_hidden()
+                .bg(p.bg);
+            if let Some(rows) = rows {
+                table = table.child(
+                    h_flex()
+                        .gap_2()
+                        .px_3()
+                        .py_2()
+                        .bg(p.raised)
+                        .text_size(px(12.))
+                        .font_semibold()
+                        .text_color(p.dim)
+                        .child(div().flex_1().min_w_0().pl_2().child("Key"))
+                        .child(div().flex_1().min_w_0().pl_2().child("Value"))
+                        .child(div().w(option_width).text_center().child("Enabled"))
+                        .child(div().w(option_width).text_center().child("Secret"))
+                        .child(div().w(delete_width)),
                 );
-            if let Some(rows) = resource["variables"].as_array() {
+                let mut body = div()
+                    .id("scope-variables")
+                    .max_h((window.viewport_size().height * 0.55).min(px(380.)))
+                    .overflow_y_scroll();
                 for (index, row) in rows.iter().enumerate() {
-                    let mut line = div()
-                        .flex()
-                        .items_center()
-                        .px_2()
-                        .py_1()
-                        .border_b_1()
-                        .border_color(p.line);
+                    let mut line = h_flex()
+                        .gap_2()
+                        .px_3()
+                        .py_2()
+                        .border_t_1()
+                        .border_color(p.soft_line);
                     for (field, caption) in [("key", "Variable key"), ("value", "Variable value")] {
                         let actual = val(row, field).to_owned();
-                        let shown = if field == "value"
+                        let masked = field == "value"
                             && row["secret"] == true
-                            && state.doc.settings["privacy"]["maskSecretVariables"] != false
-                        {
+                            && state.doc.settings["privacy"]["maskSecretVariables"] != false;
+                        let shown = if masked {
                             "••••••••".to_owned()
                         } else if actual.is_empty() {
                             caption.to_owned()
@@ -297,7 +321,30 @@ impl Workbench {
                             div()
                                 .id((field, index))
                                 .flex_1()
+                                .min_w_0()
+                                .h(px(30.))
+                                .px_2()
+                                .line_height(px(28.))
+                                .rounded(px(6.))
+                                .border_1()
+                                .border_color(p.line)
+                                .bg(p.input)
                                 .cursor_text()
+                                .hover({
+                                    let hover = p.hover;
+                                    move |style| style.bg(hover)
+                                })
+                                .line_clamp(1)
+                                .text_ellipsis()
+                                .text_size(px(14.))
+                                .font_family(mono())
+                                .text_color(if masked || actual.is_empty() {
+                                    p.dim
+                                } else if field == "key" {
+                                    p.key
+                                } else {
+                                    p.text
+                                })
                                 .child(shown)
                                 .on_click(move |_, window, cx| {
                                     let _ = entity.update(cx, |this, cx| {
@@ -316,36 +363,46 @@ impl Workbench {
                                 }),
                         );
                     }
-                    for (field, default, caption) in
-                        [("enabled", true, "Enabled"), ("secret", false, "Secret")]
-                    {
+                    for (field, default, caption) in [
+                        ("enabled", true, "Enabled for requests"),
+                        ("secret", false, "Mark as secret"),
+                    ] {
                         let checked = row[field].as_bool().unwrap_or(default);
                         let identifier = id.clone();
                         let entity = weak.clone();
                         line = line.child(
-                            Button::new((field, index))
-                                .ghost()
-                                .small()
-                                .label(format!("{} {caption}", if checked { "✓" } else { "○" }))
-                                .on_click(move |_, _, cx| {
-                                    let _ = entity.update(cx, |this, cx| {
-                                        if let Some(row) = this.environment_row(&identifier, index)
-                                        {
-                                            row[field] = json!(!checked);
-                                            this.changed(cx);
-                                        }
-                                    });
-                                }),
+                            div().w(option_width).flex().justify_center().child(
+                                Checkbox::new((field, index))
+                                    .small()
+                                    .checked(checked)
+                                    .tooltip(move |window, cx| {
+                                        gpui_component::tooltip::Tooltip::new(caption)
+                                            .build(window, cx)
+                                    })
+                                    .on_click(move |checked, _, cx| {
+                                        let _ = entity.update(cx, |this, cx| {
+                                            if let Some(row) =
+                                                this.environment_row(&identifier, index)
+                                            {
+                                                row[field] = json!(*checked);
+                                                this.changed(cx);
+                                            }
+                                        });
+                                    }),
+                            ),
                         );
                     }
                     let identifier = id.clone();
                     let entity = weak.clone();
-                    table = table.child(
+                    body = body.child(
                         line.child(
                             Button::new(("delete-var", index))
                                 .ghost()
                                 .small()
-                                .label("×")
+                                .w(delete_width)
+                                .px_0()
+                                .tooltip("Delete variable")
+                                .child(icon("trash", p.dim, 14.))
                                 .on_click(move |_, _, cx| {
                                     let _ = entity.update(cx, |this, cx| {
                                         this.remove_variable(&identifier, index, cx)
@@ -354,25 +411,91 @@ impl Workbench {
                         ),
                     );
                 }
+                table = table.child(body);
+            } else {
+                table = table.child(
+                    v_flex()
+                        .items_center()
+                        .gap_2()
+                        .p_6()
+                        .child(icon("braces", p.dim, 22.))
+                        .child(
+                            div()
+                                .text_color(p.text)
+                                .font_semibold()
+                                .child("No variables yet"),
+                        )
+                        .child(
+                            div()
+                                .text_color(p.dim)
+                                .text_size(px(12.))
+                                .text_center()
+                                .child("Add a variable to reuse it as {{key}} in requests."),
+                        ),
+                );
             }
             let entity = weak.clone();
             let resource_id = id.clone();
+            let accent = p.accent;
             dialog
-                .width(px(685.))
-                .title(format!("{} variables", name(resource, "Collection")))
-                .alert()
-                .child(table)
-                .child(
-                    Button::new("scope-add")
-                        .ghost()
-                        .small()
-                        .label("+ Add variable")
-                        .on_click(move |_, window, cx| {
-                            let _ = entity.update(cx, |this, cx| {
-                                this.add_variable(resource_id.clone(), window, cx)
-                            });
-                        }),
+                .width((window.viewport_size().width - px(32.)).min(px(720.)))
+                .title(
+                    h_flex()
+                        .gap_3()
+                        .child(
+                            h_flex()
+                                .size(px(38.))
+                                .flex_none()
+                                .justify_center()
+                                .rounded(px(8.))
+                                .bg(p.selected)
+                                .child(icon(glyph, p.accent, 19.)),
+                        )
+                        .child(
+                            v_flex()
+                                .min_w_0()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_size(px(19.))
+                                        .text_color(p.text)
+                                        .child("Variables"),
+                                )
+                                .child(
+                                    div()
+                                        .line_clamp(1)
+                                        .text_ellipsis()
+                                        .text_size(px(12.))
+                                        .text_color(p.dim)
+                                        .child(format!("{scope} · {}", name(resource, scope))),
+                                ),
+                        ),
                 )
+                .alert()
+                .button_props(DialogButtonProps::default().ok_text("Done"))
+                .child(table)
+                .footer(move |ok, _, window, cx| {
+                    let entity = entity.clone();
+                    let resource_id = resource_id.clone();
+                    vec![
+                        h_flex()
+                            .w_full()
+                            .justify_between()
+                            .child(
+                                Button::new("scope-add")
+                                    .outline()
+                                    .child(icon("plus", accent, 15.))
+                                    .child("Add variable")
+                                    .on_click(move |_, window, cx| {
+                                        let _ = entity.update(cx, |this, cx| {
+                                            this.add_variable(resource_id.clone(), window, cx)
+                                        });
+                                    }),
+                            )
+                            .child(ok(window, cx))
+                            .into_any_element(),
+                    ]
+                })
         });
     }
 
